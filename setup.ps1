@@ -46,7 +46,7 @@ function Update-SessionPath {
 
 function Invoke-Blender {
     param([string[]]$BlenderArgs)
-    $out = & $script:Blender @BlenderArgs 2>&1 | Out-String
+    $out = & $script:Blender @BlenderArgs 2>&1 | ForEach-Object { "$_" } | Out-String
     return $out
 }
 
@@ -145,19 +145,27 @@ $profileFile = Join-Path $StateDir 'profile.json'
 $hw | Add-Member -NotePropertyName AssetsDir -NotePropertyValue $AssetsDir -Force
 $hw | Add-Member -NotePropertyName TextureRes -NotePropertyValue $tier.texture_res -Force
 $hw | Add-Member -NotePropertyName PreviewScale -NotePropertyValue $tier.preview_scale -Force
-$hw | ConvertTo-Json | Set-Content $profileFile -Encoding UTF8
+Write-Utf8NoBom $profileFile ($hw | ConvertTo-Json)
 
-# MCP add-on: copied into Blender's add-ons folder by the official installer
-& uvx mcp-for-blender install-addon 2>&1 | Out-Host
-if ($LASTEXITCODE -ne 0) {
+$blenderVer = Get-BlenderVersionDir $script:Blender
+$userDir = Join-Path $env:APPDATA "Blender Foundation\Blender\$blenderVer"
+$addonsDir = Join-Path $userDir 'scripts\addons'
+New-Item -ItemType Directory -Force -Path $addonsDir | Out-Null
+
+# MCP add-on: copied into Blender's add-ons folder by the official installer.
+# Pointing it at the folder works even when Blender has never been opened.
+$env:BLENDERMCP_ADDONS_DIR = $addonsDir
+& uvx mcp-for-blender install-addon 2>&1 | ForEach-Object { "$_" } | Out-Host
+if (-not (Test-Path (Join-Path $addonsDir 'blender_mcp.py'))) {
     Warn 'uvx could not install the add-on (Smart App Control can block it). Trying through Python.'
-    & python -m pip install --user --quiet mcp-for-blender 2>&1 | Out-Host
-    & python -m blender_mcp install-addon 2>&1 | Out-Host
+    & python -m pip install --user --quiet --no-warn-script-location mcp-for-blender 2>&1 | ForEach-Object { "$_" } | Out-Host
+    & python -m blender_mcp install-addon 2>&1 | ForEach-Object { "$_" } | Out-Host
 }
+if (Test-Path (Join-Path $addonsDir 'blender_mcp.py')) { Ok 'MCP add-on copied into Blender' } else { Warn 'MCP add-on was not copied; see the log.' }
 
 # MPFB from the official Blender extensions site
-$mpfbOut = Invoke-Blender @('-b', '--command', 'extension', 'install', '--sync', '--enable', 'mpfb')
-if ($mpfbOut -match 'error|not found' -and $mpfbOut -notmatch 'already installed') { Warn "MPFB install said: $($mpfbOut.Trim() -split "`n" | Select-Object -Last 2)" } else { Ok 'MPFB installed' }
+$mpfb = Install-Mpfb -Blender $script:Blender -Version $blenderVer -DownloadDir $StateDir
+if ($mpfb -eq 'ok') { Ok 'MPFB installed' } else { Warn "MPFB did not install: $mpfb" }
 
 if ($mhZip) {
     $packOut = Invoke-Blender @('-b', '--python', (Join-Path $Root 'blender\mpfb_pack.py'), '--', $mhZip)
@@ -176,10 +184,10 @@ if ($cfgOut -match 'SHORTSKIT_CONFIG (\{.*\})') {
 # ---------------------------------------------------------------- 6. Connect Claude Code to Blender
 Step 'Connecting Claude Code to Blender'
 if (Get-Command claude -ErrorAction SilentlyContinue) {
-    $list = & claude mcp list 2>&1 | Out-String
+    $list = & claude mcp list 2>&1 | ForEach-Object { "$_" } | Out-String
     if ($list -match '(?m)^blender') { Ok 'Blender MCP already registered' }
     else {
-        & claude mcp add --scope user blender -- cmd /c uvx mcp-for-blender 2>&1 | Out-Host
+        & claude mcp add --scope user blender -- cmd /c uvx mcp-for-blender 2>&1 | ForEach-Object { "$_" } | Out-Host
         Ok 'Blender MCP registered for all your projects'
     }
 } else { Warn 'Skipped: install Claude Code, then run setup again.' }
@@ -187,15 +195,15 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
 # ---------------------------------------------------------------- 7. Claude Code plugins
 Step 'Installing the Claude Code plugins'
 if (Get-Command claude -ErrorAction SilentlyContinue) {
-    $installed = & claude plugin list 2>&1 | Out-String
+    $installed = & claude plugin list 2>&1 | ForEach-Object { "$_" } | Out-String
     foreach ($p in $Manifest.plugins) {
         if ($installed -match [regex]::Escape($p.id)) { Ok "$($p.name) already installed"; continue }
-        $mk = & claude plugin marketplace add $p.marketplace 2>&1 | Out-String
+        $mk = & claude plugin marketplace add $p.marketplace 2>&1 | ForEach-Object { "$_" } | Out-String
         if ($LASTEXITCODE -ne 0 -and $p.local_fallback) {
             # Repo not reachable (private or offline): use the copy of the marketplace in this folder.
-            $mk = & claude plugin marketplace add $Root 2>&1 | Out-String
+            $mk = & claude plugin marketplace add $Root 2>&1 | ForEach-Object { "$_" } | Out-String
         }
-        $out = & claude plugin install $p.id --scope user 2>&1 | Out-String
+        $out = & claude plugin install $p.id --scope user 2>&1 | ForEach-Object { "$_" } | Out-String
         if ($LASTEXITCODE -eq 0) { Ok "$($p.name) installed" }
         else { Warn "$($p.name) did not install: $($out.Trim())" }
     }

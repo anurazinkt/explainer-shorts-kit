@@ -32,7 +32,7 @@ $checks = @(
 foreach ($c in $checks) {
     $cmd = Get-Command $c.Cmd -ErrorAction SilentlyContinue
     if (-not $cmd -or ($c.Cmd -eq 'python' -and $cmd.Source -like '*WindowsApps*')) { Fail "$($c.Name) not found" 'run setup.ps1 again'; continue }
-    $v = (& $c.Cmd @($c.Args) 2>&1 | Select-Object -First 1) -as [string]
+    $v = (& $c.Cmd @($c.Args) 2>&1 | ForEach-Object { "$_" } | Select-Object -First 1) -as [string]
     Pass "$($c.Name)  $($v.Trim())"
 }
 
@@ -40,10 +40,10 @@ foreach ($c in $checks) {
 . (Join-Path $Root 'lib\blender.ps1')
 $blender = Find-Blender
 if (-not $blender) { Fail 'Blender not found' 'run setup.ps1 again'; exit 1 }
-$ver = (& $blender --version 2>&1 | Select-Object -First 1) -as [string]
+$ver = (& $blender --version 2>&1 | ForEach-Object { "$_" } | Select-Object -First 1) -as [string]
 Pass "Blender  $($ver.Trim())"
 
-$probe = & $blender -b --python-expr "import addon_utils,sys; n=[m.__name__ for m in addon_utils.modules() if addon_utils.check(m.__name__)[1]]; print('SHORTSKIT_ADDONS', ','.join(n))" 2>&1 | Out-String
+$probe = & $blender -b --python-expr "import addon_utils,sys; n=[m.__name__ for m in addon_utils.modules() if addon_utils.check(m.__name__)[1]]; print('SHORTSKIT_ADDONS', ','.join(n))" 2>&1 | ForEach-Object { "$_" } | Out-String
 if ($probe -match 'SHORTSKIT_ADDONS (.*)') {
     $enabled = $Matches[1]
     if ($enabled -match 'blender_mcp|mcp_for_blender') { Pass 'MCP add-on enabled in Blender' } else { Fail 'MCP add-on not enabled' 'Blender > Edit > Preferences > Add-ons > enable "MCP for Blender"' }
@@ -52,13 +52,13 @@ if ($probe -match 'SHORTSKIT_ADDONS (.*)') {
 
 # Claude Code <-> Blender
 if (Get-Command claude -ErrorAction SilentlyContinue) {
-    $list = & claude mcp list 2>&1 | Out-String
+    $list = & claude mcp list 2>&1 | ForEach-Object { "$_" } | Out-String
     if ($list -match '(?m)^blender') { Pass 'Blender MCP registered in Claude Code' } else { Fail 'Blender MCP not registered' 'claude mcp add --scope user blender -- cmd /c uvx mcp-for-blender' }
 }
 
 # Claude Code plugins
 if (Get-Command claude -ErrorAction SilentlyContinue) {
-    $plugins = & claude plugin list 2>&1 | Out-String
+    $plugins = & claude plugin list 2>&1 | ForEach-Object { "$_" } | Out-String
     $manifest = Get-Content (Join-Path $Root 'manifest.json') -Raw | ConvertFrom-Json
     foreach ($p in $manifest.plugins) {
         if ($plugins -match [regex]::Escape(($p.id -split '@')[0])) { Pass "Plugin: $($p.name)" }
@@ -86,15 +86,15 @@ $device = 'CPU'
 if (Test-Path $profileFile) { $p = Get-Content $profileFile -Raw | ConvertFrom-Json; if ($p.CyclesDevice -and $p.CyclesDevice -ne 'NONE') { $device = 'GPU' } }
 $renderDir = Join-Path $tmp 'render'
 Remove-Item $renderDir -Recurse -Force -ErrorAction SilentlyContinue
-$r = & $blender -b --python (Join-Path $Root 'blender\test_render.py') -- $renderDir $device 2>&1 | Out-String
+$r = & $blender -b --python (Join-Path $Root 'blender\test_render.py') -- $renderDir $device 2>&1 | ForEach-Object { "$_" } | Out-String
 $frames = @(Get-ChildItem $renderDir -Filter 'frame_*' -ErrorAction SilentlyContinue).Count
 if ($r -match 'SHORTSKIT_RENDER ok' -and $frames -ge 3) { Pass "3-frame test render on $device" }
 elseif ($device -eq 'GPU') {
-    $r = & $blender -b --python (Join-Path $Root 'blender\test_render.py') -- $renderDir 'CPU' 2>&1 | Out-String
+    $r = & $blender -b --python (Join-Path $Root 'blender\test_render.py') -- $renderDir 'CPU' 2>&1 | ForEach-Object { "$_" } | Out-String
     $frames = @(Get-ChildItem $renderDir -Filter 'frame_*' -ErrorAction SilentlyContinue).Count
     if ($r -match 'SHORTSKIT_RENDER ok' -and $frames -ge 3) {
         Write-Host '  [PASS] 3-frame test render on CPU (GPU render failed, so this computer now renders on CPU)' -ForegroundColor Yellow
-        $p.CyclesDevice = 'NONE'; $p | ConvertTo-Json | Set-Content $profileFile -Encoding UTF8
+        $p.CyclesDevice = 'NONE'; Write-Utf8NoBom $profileFile ($p | ConvertTo-Json)
         & $blender -b --python (Join-Path $Root 'blender\configure.py') -- $profileFile 2>&1 | Out-Null
     } else { Fail 'Test render failed on GPU and CPU' "see the Blender output in $StateDir\doctor-render.txt"; $r | Set-Content (Join-Path $StateDir 'doctor-render.txt') }
 } else { Fail 'Test render failed' "see $StateDir\doctor-render.txt"; $r | Set-Content (Join-Path $StateDir 'doctor-render.txt') }
