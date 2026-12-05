@@ -44,7 +44,9 @@ def main():
         try:
             ok, status, _fixed = asset_service.install_asset_pack_zip(z, target, "FIX")
         except Exception as exc:  # keep going with the other packs
-            ok, status = False, f"error:{exc}"
+            import traceback
+            traceback.print_exc()
+            ok, status = False, f"error:{type(exc).__name__}:{exc}"
         print(f"SHORTSKIT_MPFB_PACK {'ok' if ok else 'fail ' + str(status)} {z}")
         failed += 0 if ok else 1
 

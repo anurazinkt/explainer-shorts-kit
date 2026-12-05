@@ -170,7 +170,11 @@ if ($mpfb -eq 'ok') { Ok 'MPFB installed' } else { Warn "MPFB did not install: $
 if ($mhZip) {
     $packOut = Invoke-Blender @('-b', '--python', (Join-Path $Root 'blender\mpfb_pack.py'), '--', $mhZip)
     if ($packOut -match 'SHORTSKIT_MPFB_PACK ok') { Ok 'MakeHuman assets loaded into MPFB' }
-    else { Warn "Load the human pack by hand once: Blender > N panel > MPFB > Apply assets > Load pack, and pick $mhZip" }
+    else {
+        $packOut | Set-Content (Join-Path $StateDir 'mpfb-pack-log.txt')
+        $why = ($packOut -split "`r?`n" | Where-Object { $_ -match 'SHORTSKIT_MPFB|Error|Traceback' } | Select-Object -Last 3) -join ' | '
+        Warn "Human pack not loaded ($why). Load it by hand once: Blender > N panel > MPFB > Apply assets > Load pack, and pick $mhZip"
+    }
 }
 
 $cfgOut = Invoke-Blender @('-b', '--python', (Join-Path $Root 'blender\configure.py'), '--', $profileFile)
