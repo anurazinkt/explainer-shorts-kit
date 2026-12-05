@@ -1,0 +1,10 @@
+{
+  "name": "explainer-shorts",
+  "version": "0.2.0",
+  "description": "Make vertical 3D explainer shorts in Blender with Claude Code: your style guide, hook-first scripts, a reusable shot library, and an automatic style check.",
+  "author": { "name": "anurazinkt" },
+  "homepage": "https://github.com/anurazinkt/explainer-shorts-kit",
+  "repository": "https://github.com/anurazinkt/explainer-shorts-kit",
+  "license": "MIT",
+  "keywords": ["blender", "shorts", "explainer", "3d", "video"]
+}

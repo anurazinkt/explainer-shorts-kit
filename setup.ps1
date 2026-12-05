@@ -7,6 +7,7 @@
     -Profile low|medium|high   Pick the hardware profile yourself instead of auto-detect
     -AssetsDir <folder>        Where textures, skies and humans go (default: %USERPROFILE%\ShortsAssets)
     -SkipAssets                Install tools only
+    -AssetLimit <n>            Download at most n of each asset kind (quick installs and tests)
     -Yes                       Don't ask before starting
 
   Safe to run again: anything already installed is skipped.
@@ -16,6 +17,7 @@ param(
     [ValidateSet('', 'low', 'medium', 'high')] [string]$Profile = '',
     [string]$AssetsDir = (Join-Path $env:USERPROFILE 'ShortsAssets'),
     [switch]$SkipAssets,
+    [int]$AssetLimit = 0,
     [switch]$Yes
 )
 
@@ -52,6 +54,11 @@ function Invoke-Blender {
 Step 'Checking this computer'
 $hw = Get-HardwareProfile -Override $Profile
 $tier = $Manifest.profiles.($hw.Profile)
+if ($AssetLimit -gt 0) {
+    $tier.hdri_count = [math]::Min($tier.hdri_count, $AssetLimit)
+    $tier.texture_count = [math]::Min($tier.texture_count, $AssetLimit)
+    $tier.ambientcg_count = [math]::Min($tier.ambientcg_count, $AssetLimit)
+}
 Write-Host ("    Graphics card : {0} ({1} MB)" -f $hw.GpuName, $hw.VramMB)
 Write-Host ("    Memory        : {0} GB RAM, {1} GB free on disk" -f $hw.RamGB, $hw.FreeDiskGB)
 Write-Host ("    Profile       : {0}  ({1}, textures {2}, renders on {3})" -f $hw.Profile.ToUpper(), $tier.when, $tier.texture_res, $(if ($hw.CyclesDevice -eq 'NONE') { 'CPU' } else { "GPU ($($hw.CyclesDevice))" }))
@@ -68,6 +75,7 @@ Write-Host ''
 Write-Host 'This will install (skipping anything you already have):'
 foreach ($t in $Manifest.tools) { Write-Host "    - $($t.name)  [$($t.license)]" }
 foreach ($a in $Manifest.blender_addons) { Write-Host "    - $($a.name)  [$($a.license)]" }
+foreach ($p in $Manifest.plugins) { Write-Host "    - Claude Code plugin: $($p.name)  [$($p.license)]" }
 if (-not $SkipAssets) { foreach ($p in $Manifest.asset_packs) { Write-Host "    - $($p.name)  [$($p.license)]" } }
 Write-Host "    Assets folder: $AssetsDir"
 if (-not $Yes) {
@@ -176,6 +184,24 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
     }
 } else { Warn 'Skipped: install Claude Code, then run setup again.' }
 
-# ---------------------------------------------------------------- 7. Doctor
+# ---------------------------------------------------------------- 7. Claude Code plugins
+Step 'Installing the Claude Code plugins'
+if (Get-Command claude -ErrorAction SilentlyContinue) {
+    $installed = & claude plugin list 2>&1 | Out-String
+    foreach ($p in $Manifest.plugins) {
+        if ($installed -match [regex]::Escape($p.id)) { Ok "$($p.name) already installed"; continue }
+        $mk = & claude plugin marketplace add $p.marketplace 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0 -and $p.local_fallback) {
+            # Repo not reachable (private or offline): use the copy of the marketplace in this folder.
+            $mk = & claude plugin marketplace add $Root 2>&1 | Out-String
+        }
+        $out = & claude plugin install $p.id --scope user 2>&1 | Out-String
+        if ($LASTEXITCODE -eq 0) { Ok "$($p.name) installed" }
+        else { Warn "$($p.name) did not install: $($out.Trim())" }
+    }
+} else { Warn 'Skipped: install Claude Code, then run setup again.' }
+
+# ---------------------------------------------------------------- 8. Doctor
 Stop-Transcript | Out-Null
 & (Join-Path $Root 'doctor.ps1')
+exit $LASTEXITCODE

@@ -1,0 +1,116 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Plugin and style checker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install ffmpeg and pytest
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install pytest
+      - name: Style checker tests
+        run: pytest -q tests/test_style_check.py
+      - name: JSON files are valid
+        run: for f in manifest.json .claude-plugin/marketplace.json plugin/.claude-plugin/plugin.json; do python -m json.tool "$f" > /dev/null && echo "ok $f"; done
+      - name: Validate the Claude Code plugin and marketplace
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          claude plugin validate .
+          claude plugin validate ./plugin
+
+  blender:
+    name: Blender scripts (Blender 5.3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Blender as a Python module, MPFB and the MCP add-on
+        run: |
+          pip install bpy==5.3.0 mcp-for-blender
+          git clone --depth 1 https://github.com/makehumancommunity/mpfb2 "$RUNNER_TEMP/mpfb2"
+          echo "MCP_ADDON=$(python -c 'import blender_mcp, os; print(os.path.join(os.path.dirname(blender_mcp.__file__), "bundled", "addon.py"))')" >> "$GITHUB_ENV"
+      - name: Run Blender script tests
+        run: tests/blender/run_all.sh python "$RUNNER_TEMP/mpfb2/src/mpfb"
+
+  windows-lint:
+    name: PowerShell checks (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse every script (Windows PowerShell 5.1 and PowerShell 7)
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem -Recurse -Filter *.ps1) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $bad++; $errors | ForEach-Object { Write-Host "::error file=$($f.Name),line=$($_.Extent.StartLineNumber)::$($_.Message)" } }
+            powershell -NoProfile -Command "`$e=`$null; [void][System.Management.Automation.Language.Parser]::ParseFile('$($f.FullName)', [ref]`$null, [ref]`$e); if (`$e) { `$e | % { Write-Host `$_.Message }; exit 1 }"
+            if ($LASTEXITCODE -ne 0) { $bad++; Write-Host "::error file=$($f.Name)::does not parse in Windows PowerShell 5.1" }
+          }
+          if ($bad) { exit 1 }
+      - name: PSScriptAnalyzer (errors only)
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $r = Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error
+          $r | Format-Table -AutoSize
+          if ($r) { exit 1 }
+      - name: Hardware detection runs
+        shell: powershell
+        run: |
+          . .\lib\hardware.ps1
+          $hw = Get-HardwareProfile
+          $hw | Format-List
+          if ($hw.Profile -notin 'low','medium','high') { exit 1 }
+          $o = Get-HardwareProfile -Override high
+          if ($o.Profile -ne 'high') { exit 1 }
+
+  windows-install:
+    name: Full install on a clean Windows machine
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Claude Code (the kit expects it, but never bundles it)
+        shell: powershell
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Run setup (low profile, 2 of each asset)
+        shell: powershell
+        run: .\setup.ps1 -Yes -Profile low -AssetLimit 2
+      - name: Run doctor again on its own
+        shell: powershell
+        run: .\doctor.ps1
+      - name: Collect logs
+        if: always()
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force logs | Out-Null
+          Copy-Item "$env:LOCALAPPDATA\ExplainerShortsKit\*" logs -ErrorAction SilentlyContinue
+          Copy-Item "$env:USERPROFILE\ShortsAssets\CREDITS.md" logs -ErrorAction SilentlyContinue
+          Get-ChildItem -Recurse "$env:USERPROFILE\ShortsAssets" -File -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-logs
+          path: logs

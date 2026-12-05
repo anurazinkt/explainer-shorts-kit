@@ -1,0 +1,12 @@
+{
+  "name": "explainer-shorts-kit",
+  "owner": { "name": "anurazinkt" },
+  "metadata": { "description": "Claude Code plugin for making 3D explainer shorts in Blender" },
+  "plugins": [
+    {
+      "name": "explainer-shorts",
+      "source": "./plugin",
+      "description": "Style guide, script writer, Blender shot library and style checker for vertical 3D explainer shorts"
+    }
+  ]
+}

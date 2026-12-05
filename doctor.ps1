@@ -56,6 +56,16 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
     if ($list -match '(?m)^blender') { Pass 'Blender MCP registered in Claude Code' } else { Fail 'Blender MCP not registered' 'claude mcp add --scope user blender -- cmd /c uvx mcp-for-blender' }
 }
 
+# Claude Code plugins
+if (Get-Command claude -ErrorAction SilentlyContinue) {
+    $plugins = & claude plugin list 2>&1 | Out-String
+    $manifest = Get-Content (Join-Path $Root 'manifest.json') -Raw | ConvertFrom-Json
+    foreach ($p in $manifest.plugins) {
+        if ($plugins -match [regex]::Escape(($p.id -split '@')[0])) { Pass "Plugin: $($p.name)" }
+        else { Fail "Plugin missing: $($p.name)" "claude plugin marketplace add $($p.marketplace); claude plugin install $($p.id)" }
+    }
+}
+
 # Assets
 if (Test-Path $profileFile) {
     $p = Get-Content $profileFile -Raw | ConvertFrom-Json
