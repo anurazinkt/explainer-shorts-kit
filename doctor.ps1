@@ -50,6 +50,10 @@ if ($probe -match 'SHORTSKIT_ADDONS (.*)') {
     if ($enabled -match 'mpfb') { Pass 'MPFB enabled in Blender' } else { Fail 'MPFB not enabled' 'Blender > Edit > Preferences > Get Extensions > search MPFB > Install' }
 } else { Fail 'Could not read Blender add-ons' 'open Blender once, then run doctor.ps1 again' }
 
+$mh = & $blender -b --python (Join-Path $Root 'blender\mpfb_status.py') 2>&1 | ForEach-Object { "$_" } | Out-String
+if ($mh -match 'SHORTSKIT_MPFB_ASSETS (-?\d+)' -and [int]$Matches[1] -gt 0) { Pass "MakeHuman assets in MPFB ($($Matches[1]) skins, hair and clothes)" }
+else { Fail 'MakeHuman assets not loaded into MPFB' 'run setup.ps1 again, or Blender > N panel > MPFB > Apply assets > Load pack > ShortsAssets\humans\makehuman_system_assets_cc0.zip' }
+
 # Claude Code <-> Blender
 if (Get-Command claude -ErrorAction SilentlyContinue) {
     $list = & claude mcp list 2>&1 | ForEach-Object { "$_" } | Out-String

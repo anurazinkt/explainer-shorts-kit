@@ -23,6 +23,37 @@ def find_mpfb_module():
     return None
 
 
+def extract_pack(zip_path, target):
+    """Same rule MPFB uses: the pack's folders (with packs/) go straight into MPFB's user data.
+
+    Accepts packs/ at the top of the zip, or inside one wrapping folder.
+    """
+    import os
+    import zipfile
+
+    with zipfile.ZipFile(zip_path) as zf:
+        names = [n for n in zf.namelist() if not n.startswith("__MACOSX") and not n.endswith("/")]
+        prefix = ""
+        if not any(n.startswith("packs/") for n in names):
+            roots = {n.split("/")[0] for n in names if "/" in n}
+            if len(roots) == 1 and any(n.startswith(f"{next(iter(roots))}/packs/") for n in names):
+                prefix = next(iter(roots)) + "/"
+            else:
+                return False, "NO_PACKS"
+        target_real = os.path.realpath(target)
+        for n in names:
+            if not n.startswith(prefix):
+                continue
+            rel = n[len(prefix):]
+            dest = os.path.realpath(os.path.join(target, rel))
+            if not dest.startswith(target_real + os.sep):  # never write outside MPFB's folder
+                continue
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with zf.open(n) as src, open(dest, "wb") as out:
+                out.write(src.read())
+    return True, None
+
+
 def main():
     zips = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if not zips:
@@ -42,7 +73,10 @@ def main():
     failed = 0
     for z in zips:
         try:
-            ok, status, _fixed = asset_service.install_asset_pack_zip(z, target, "FIX")
+            if hasattr(asset_service, "install_asset_pack_zip"):  # newer MPFB
+                ok, status, _fixed = asset_service.install_asset_pack_zip(z, target, "FIX")
+            else:  # MPFB releases before the install service existed
+                ok, status = extract_pack(z, target)
         except Exception as exc:  # keep going with the other packs
             import traceback
             traceback.print_exc()
