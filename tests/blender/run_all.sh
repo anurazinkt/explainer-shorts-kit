@@ -22,7 +22,7 @@ grep -q '"asset_library": true' "$TMP/cfg.txt"
 if [ -n "${MCP_ADDON:-}" ]; then grep -q '"mcp_addon": "blender_mcp"' "$TMP/cfg.txt"; fi
 
 echo "== shot library"
-"$PY" "$ROOT/tests/blender/test_shots.py" "$ROOT/plugin/skills/shot-library/scripts/shots.py" | grep "SHOTS_OK True 1080 1920"
+"$PY" "$ROOT/tests/blender/shots_scene.py" "$ROOT/plugin/skills/shot-library/scripts/shots.py" | grep "SHOTS_OK True 1080 1920"
 
 if [ -n "$MPFB_SRC" ]; then
   echo "== MPFB asset pack install"
