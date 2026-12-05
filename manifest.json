@@ -1,0 +1,37 @@
+{
+  "name": "explainer-shorts-kit",
+  "version": "0.1.0",
+  "note": "Working name. Nothing third-party is stored in this bundle: every item below is downloaded from its official source at install time.",
+  "tools": [
+    { "id": "blender", "name": "Blender (latest)", "winget": "BlenderFoundation.Blender", "check": "blender", "license": "GPL-2.0-or-later", "source": "https://www.blender.org/download/", "required": true },
+    { "id": "python", "name": "Python 3.12", "winget": "Python.Python.3.12", "check": "python", "license": "PSF-2.0", "source": "https://www.python.org/", "required": true },
+    { "id": "uv", "name": "uv", "winget": "astral-sh.uv", "check": "uv", "license": "MIT OR Apache-2.0", "source": "https://github.com/astral-sh/uv", "required": true },
+    { "id": "node", "name": "Node.js LTS (npm, npx)", "winget": "OpenJS.NodeJS.LTS", "check": "node", "license": "MIT", "source": "https://nodejs.org/", "required": true },
+    { "id": "ffmpeg", "name": "FFmpeg", "winget": "Gyan.FFmpeg", "check": "ffmpeg", "license": "GPL-3.0 (this build)", "source": "https://www.gyan.dev/ffmpeg/builds/", "required": true },
+    { "id": "git", "name": "Git", "winget": "Git.Git", "check": "git", "license": "GPL-2.0", "source": "https://git-scm.com/", "required": true }
+  ],
+  "not_bundled": [
+    { "id": "claude", "name": "Claude Code", "check": "claude", "license": "Anthropic commercial terms (not redistributable)", "install_hint": "irm https://claude.ai/install.ps1 | iex", "source": "https://code.claude.com/docs" }
+  ],
+  "blender_addons": [
+    { "id": "mcp", "name": "MCP for Blender (add-on + server)", "install": "uvx mcp-for-blender install-addon", "module": "blender_mcp", "server": ["cmd", "/c", "uvx", "mcp-for-blender"], "license": "MIT", "source": "https://github.com/ahujasid/blender-mcp" },
+    { "id": "mpfb", "name": "MPFB (MakeHuman for Blender)", "extension": "mpfb", "license": "GPL-3.0", "source": "https://extensions.blender.org/add-ons/mpfb/" }
+  ],
+  "asset_packs": [
+    { "id": "makehuman_system_assets", "name": "MakeHuman system assets (skins, eyes, hair, clothes)", "urls": [
+        "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+        "https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip" ],
+      "size_mb": 267, "license": "CC0-1.0", "source": "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html" },
+    { "id": "polyhaven", "name": "Poly Haven starter set (HDRI skies + textures)", "api": "https://api.polyhaven.com", "license": "CC0-1.0", "credit": "Powered by Poly Haven (polyhaven.com)", "source": "https://polyhaven.com/our-api" },
+    { "id": "ambientcg", "name": "ambientCG starter set (textures)", "api": "https://ambientCG.com/api/v3/assets", "license": "CC0-1.0", "credit": "Materials from ambientCG.com", "source": "https://ambientcg.com/" }
+  ],
+  "optional": [
+    { "id": "kokoro", "name": "Kokoro local voice", "install": "uv tool install kokoro-tts (planned)", "license": "Apache-2.0", "source": "https://huggingface.co/hexgrad/Kokoro-82M" },
+    { "id": "freesound", "name": "Freesound CC0 sound effects", "needs": "your own free Freesound API key", "license": "CC0 only (filtered)", "source": "https://freesound.org/docs/api/" }
+  ],
+  "profiles": {
+    "low":    { "when": "no usable GPU, or under 4 GB video memory", "texture_res": "1k", "hdri_count": 8,  "texture_count": 15, "ambientcg_count": 8,  "cycles_device": "CPU", "preview_scale": 50 },
+    "medium": { "when": "4 to 7 GB video memory",                    "texture_res": "2k", "hdri_count": 15, "texture_count": 30, "ambientcg_count": 15, "cycles_device": "GPU", "preview_scale": 100 },
+    "high":   { "when": "8 GB or more video memory",                 "texture_res": "4k", "hdri_count": 25, "texture_count": 50, "ambientcg_count": 25, "cycles_device": "GPU", "preview_scale": 100 }
+  }
+}
