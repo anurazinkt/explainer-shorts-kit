@@ -7,6 +7,7 @@
     -Profile low|medium|high   Pick the hardware profile yourself instead of auto-detect
     -AssetsDir <folder>        Where textures, skies and humans go (default: %USERPROFILE%\ShortsAssets)
     -SkipAssets                Install tools only
+    -AssetLimit <n>            Download at most n of each asset kind (quick installs and tests)
     -Yes                       Don't ask before starting
 
   Safe to run again: anything already installed is skipped.
@@ -16,6 +17,7 @@ param(
     [ValidateSet('', 'low', 'medium', 'high')] [string]$Profile = '',
     [string]$AssetsDir = (Join-Path $env:USERPROFILE 'ShortsAssets'),
     [switch]$SkipAssets,
+    [int]$AssetLimit = 0,
     [switch]$Yes
 )
 
@@ -44,7 +46,7 @@ function Update-SessionPath {
 
 function Invoke-Blender {
     param([string[]]$BlenderArgs)
-    $out = & $script:Blender @BlenderArgs 2>&1 | Out-String
+    $out = & $script:Blender @BlenderArgs 2>&1 | ForEach-Object { "$_" } | Out-String
     return $out
 }
 
@@ -52,6 +54,11 @@ function Invoke-Blender {
 Step 'Checking this computer'
 $hw = Get-HardwareProfile -Override $Profile
 $tier = $Manifest.profiles.($hw.Profile)
+if ($AssetLimit -gt 0) {
+    $tier.hdri_count = [math]::Min($tier.hdri_count, $AssetLimit)
+    $tier.texture_count = [math]::Min($tier.texture_count, $AssetLimit)
+    $tier.ambientcg_count = [math]::Min($tier.ambientcg_count, $AssetLimit)
+}
 Write-Host ("    Graphics card : {0} ({1} MB)" -f $hw.GpuName, $hw.VramMB)
 Write-Host ("    Memory        : {0} GB RAM, {1} GB free on disk" -f $hw.RamGB, $hw.FreeDiskGB)
 Write-Host ("    Profile       : {0}  ({1}, textures {2}, renders on {3})" -f $hw.Profile.ToUpper(), $tier.when, $tier.texture_res, $(if ($hw.CyclesDevice -eq 'NONE') { 'CPU' } else { "GPU ($($hw.CyclesDevice))" }))
@@ -68,6 +75,7 @@ Write-Host ''
 Write-Host 'This will install (skipping anything you already have):'
 foreach ($t in $Manifest.tools) { Write-Host "    - $($t.name)  [$($t.license)]" }
 foreach ($a in $Manifest.blender_addons) { Write-Host "    - $($a.name)  [$($a.license)]" }
+foreach ($p in $Manifest.plugins) { Write-Host "    - Claude Code plugin: $($p.name)  [$($p.license)]" }
 if (-not $SkipAssets) { foreach ($p in $Manifest.asset_packs) { Write-Host "    - $($p.name)  [$($p.license)]" } }
 Write-Host "    Assets folder: $AssetsDir"
 if (-not $Yes) {
@@ -137,24 +145,36 @@ $profileFile = Join-Path $StateDir 'profile.json'
 $hw | Add-Member -NotePropertyName AssetsDir -NotePropertyValue $AssetsDir -Force
 $hw | Add-Member -NotePropertyName TextureRes -NotePropertyValue $tier.texture_res -Force
 $hw | Add-Member -NotePropertyName PreviewScale -NotePropertyValue $tier.preview_scale -Force
-$hw | ConvertTo-Json | Set-Content $profileFile -Encoding UTF8
+Write-Utf8NoBom $profileFile ($hw | ConvertTo-Json)
 
-# MCP add-on: copied into Blender's add-ons folder by the official installer
-& uvx mcp-for-blender install-addon 2>&1 | Out-Host
-if ($LASTEXITCODE -ne 0) {
+$blenderVer = Get-BlenderVersionDir $script:Blender
+$userDir = Join-Path $env:APPDATA "Blender Foundation\Blender\$blenderVer"
+$addonsDir = Join-Path $userDir 'scripts\addons'
+New-Item -ItemType Directory -Force -Path $addonsDir | Out-Null
+
+# MCP add-on: copied into Blender's add-ons folder by the official installer.
+# Pointing it at the folder works even when Blender has never been opened.
+$env:BLENDERMCP_ADDONS_DIR = $addonsDir
+& uvx mcp-for-blender install-addon 2>&1 | ForEach-Object { "$_" } | Out-Host
+if (-not (Test-Path (Join-Path $addonsDir 'blender_mcp.py'))) {
     Warn 'uvx could not install the add-on (Smart App Control can block it). Trying through Python.'
-    & python -m pip install --user --quiet mcp-for-blender 2>&1 | Out-Host
-    & python -m blender_mcp install-addon 2>&1 | Out-Host
+    & python -m pip install --user --quiet --no-warn-script-location mcp-for-blender 2>&1 | ForEach-Object { "$_" } | Out-Host
+    & python -m blender_mcp install-addon 2>&1 | ForEach-Object { "$_" } | Out-Host
 }
+if (Test-Path (Join-Path $addonsDir 'blender_mcp.py')) { Ok 'MCP add-on copied into Blender' } else { Warn 'MCP add-on was not copied; see the log.' }
 
 # MPFB from the official Blender extensions site
-$mpfbOut = Invoke-Blender @('-b', '--command', 'extension', 'install', '--sync', '--enable', 'mpfb')
-if ($mpfbOut -match 'error|not found' -and $mpfbOut -notmatch 'already installed') { Warn "MPFB install said: $($mpfbOut.Trim() -split "`n" | Select-Object -Last 2)" } else { Ok 'MPFB installed' }
+$mpfb = Install-Mpfb -Blender $script:Blender -Version $blenderVer -DownloadDir $StateDir
+if ($mpfb -eq 'ok') { Ok 'MPFB installed' } else { Warn "MPFB did not install: $mpfb" }
 
 if ($mhZip) {
     $packOut = Invoke-Blender @('-b', '--python', (Join-Path $Root 'blender\mpfb_pack.py'), '--', $mhZip)
     if ($packOut -match 'SHORTSKIT_MPFB_PACK ok') { Ok 'MakeHuman assets loaded into MPFB' }
-    else { Warn "Load the human pack by hand once: Blender > N panel > MPFB > Apply assets > Load pack, and pick $mhZip" }
+    else {
+        $packOut | Set-Content (Join-Path $StateDir 'mpfb-pack-log.txt')
+        $why = ($packOut -split "`r?`n" | Where-Object { $_ -match 'SHORTSKIT_MPFB|Error|Traceback' } | Select-Object -Last 3) -join ' | '
+        Warn "Human pack not loaded ($why). Load it by hand once: Blender > N panel > MPFB > Apply assets > Load pack, and pick $mhZip"
+    }
 }
 
 $cfgOut = Invoke-Blender @('-b', '--python', (Join-Path $Root 'blender\configure.py'), '--', $profileFile)
@@ -168,14 +188,32 @@ if ($cfgOut -match 'SHORTSKIT_CONFIG (\{.*\})') {
 # ---------------------------------------------------------------- 6. Connect Claude Code to Blender
 Step 'Connecting Claude Code to Blender'
 if (Get-Command claude -ErrorAction SilentlyContinue) {
-    $list = & claude mcp list 2>&1 | Out-String
+    $list = & claude mcp list 2>&1 | ForEach-Object { "$_" } | Out-String
     if ($list -match '(?m)^blender') { Ok 'Blender MCP already registered' }
     else {
-        & claude mcp add --scope user blender -- cmd /c uvx mcp-for-blender 2>&1 | Out-Host
+        & claude mcp add --scope user blender -- cmd /c uvx mcp-for-blender 2>&1 | ForEach-Object { "$_" } | Out-Host
         Ok 'Blender MCP registered for all your projects'
     }
 } else { Warn 'Skipped: install Claude Code, then run setup again.' }
 
-# ---------------------------------------------------------------- 7. Doctor
+# ---------------------------------------------------------------- 7. Claude Code plugins
+Step 'Installing the Claude Code plugins'
+if (Get-Command claude -ErrorAction SilentlyContinue) {
+    $installed = & claude plugin list 2>&1 | ForEach-Object { "$_" } | Out-String
+    foreach ($p in $Manifest.plugins) {
+        if ($installed -match [regex]::Escape($p.id)) { Ok "$($p.name) already installed"; continue }
+        $mk = & claude plugin marketplace add $p.marketplace 2>&1 | ForEach-Object { "$_" } | Out-String
+        if ($LASTEXITCODE -ne 0 -and $p.local_fallback) {
+            # Repo not reachable (private or offline): use the copy of the marketplace in this folder.
+            $mk = & claude plugin marketplace add $Root 2>&1 | ForEach-Object { "$_" } | Out-String
+        }
+        $out = & claude plugin install $p.id --scope user 2>&1 | ForEach-Object { "$_" } | Out-String
+        if ($LASTEXITCODE -eq 0) { Ok "$($p.name) installed" }
+        else { Warn "$($p.name) did not install: $($out.Trim())" }
+    }
+} else { Warn 'Skipped: install Claude Code, then run setup again.' }
+
+# ---------------------------------------------------------------- 8. Doctor
 Stop-Transcript | Out-Null
 & (Join-Path $Root 'doctor.ps1')
+exit $LASTEXITCODE

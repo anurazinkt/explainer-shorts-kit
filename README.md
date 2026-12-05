@@ -1,36 +1,42 @@
-# Explainer Shorts Kit (working name)
+# Explainer Shorts Kit
 
-One-command setup for Windows 10 and 11 that installs everything you need to make 3D explainer shorts with Claude Code and Blender.
+Make vertical 3D explainer shorts with **Claude Code** and **Blender**, in your own style.
 
-> Status: v0.1 draft. The scripts have been written and reviewed but **not yet run on a real Windows PC**. Run it on a test machine first.
+The kit has two parts:
 
-## What it installs
+1. **One-command Windows setup.** Installs Blender, Python, uv, Node.js, FFmpeg, Git, the Blender MCP add-on, MPFB (realistic humans) and free CC0 textures and skies, then picks render settings that suit your graphics card.
+2. **A Claude Code plugin.** A style guide you can make your own, a hook-first script writer with sources, a tested Blender shot library, a style checker for finished videos, and one command that runs it all: `/make-explainer-short`.
 
-| Part | Licence | Where it comes from |
-|---|---|---|
-| Blender (latest) | GPL | winget, official Blender build |
-| Python 3.12, uv, Node.js LTS (npm, npx), FFmpeg, Git | free / open source | winget |
-| MCP for Blender (add-on + server) | MIT | official installer `uvx mcp-for-blender install-addon` |
-| MPFB (realistic humans) | GPL | official Blender extensions site |
-| MakeHuman system assets (skins, eyes, hair, clothes) | CC0 | makehumancommunity.org |
-| Starter skies and textures | CC0 | Poly Haven API, ambientCG API |
+[![Test](https://github.com/anurazinkt/explainer-shorts-kit/actions/workflows/test.yml/badge.svg)](https://github.com/anurazinkt/explainer-shorts-kit/actions/workflows/test.yml)
 
-Claude Code is **not** included (its licence doesn't allow it). Setup checks for it and offers to run Anthropic's official installer.
+## Quick start (Windows 10 or 11)
 
-Nothing third-party is stored in this repository. Every file is downloaded from its official source when you run setup. See `manifest.json` for the full list with sources and licences.
+1. **Code > Download ZIP** on this page, then unzip it anywhere.
+2. Double-click **`install.cmd`**.
+3. Read the summary (your graphics card, the profile it picked, the disk space it needs) and type `y`.
+4. Wait for the doctor check at the end: one PASS or FAIL line per part, with a fix for each FAIL.
+5. Open Blender. The MCP add-on starts its server on its own. If Claude can't reach Blender, press **N** in the 3D viewport, open the **MCP for Blender** tab and click **Start MCP Server**.
+6. Open Claude Code in an empty folder and type:
 
-## How to run it
+   ```
+   /make-explainer-short what happens if you swallow a magnet?
+   ```
 
-1. Download this folder (Code > Download ZIP) and unzip it.
-2. Double-click `install.cmd`.
-3. Read the summary (your graphics card, the profile it picked, disk space needed) and type `y`.
-4. Wait. Setup ends with a doctor check: one PASS or FAIL line for each part.
+Claude writes the script and stops for your OK, builds and previews the scene and stops again, then renders the final video and checks it.
 
-Run `doctor.ps1` any time to check the setup again. Run `install.cmd` again to repair or resume: anything already installed is skipped.
+Run `install.cmd` again any time to repair or resume, and `doctor.ps1` to re-check.
+
+### Already have the tools?
+
+Just add the plugin in Claude Code:
+
+```
+/plugin install explainer-shorts --marketplace anurazinkt/explainer-shorts-kit
+```
 
 ## Works on any computer
 
-Setup detects the graphics card and its video memory, then picks a profile:
+Setup detects your graphics card and its memory and picks a profile:
 
 | Profile | When | Textures | Final renders on |
 |---|---|---|---|
@@ -38,32 +44,90 @@ Setup detects the graphics card and its video memory, then picks a profile:
 | Medium | 4 to 7 GB | 2K | GPU (OptiX/CUDA on NVIDIA, HIP on AMD, oneAPI on Intel Arc) |
 | High | 8 GB or more | 4K | GPU |
 
-Pick one yourself with `powershell -ExecutionPolicy Bypass -File setup.ps1 -Profile high`. If the GPU test render fails, the doctor check switches that computer to CPU rendering.
+If the GPU test render fails, the doctor switches that computer to CPU rendering instead of crashing.
 
-Other options: `-AssetsDir D:\ShortsAssets` (asset folder), `-SkipAssets` (tools only), `-Yes` (don't ask).
+Options (run from PowerShell in the kit folder):
+
+```
+powershell -ExecutionPolicy Bypass -File setup.ps1 -Profile high      # choose the profile yourself
+powershell -ExecutionPolicy Bypass -File setup.ps1 -AssetsDir D:\ShortsAssets
+powershell -ExecutionPolicy Bypass -File setup.ps1 -SkipAssets        # tools only
+powershell -ExecutionPolicy Bypass -File setup.ps1 -AssetLimit 5      # small test install
+powershell -ExecutionPolicy Bypass -File setup.ps1 -Yes               # don't ask
+```
+
+## What gets installed
+
+Nothing third-party is stored in this repository. Everything is downloaded from its official source when you run setup. `manifest.json` lists every part with its source and licence.
+
+| Part | Licence | From |
+|---|---|---|
+| Blender (latest) | GPL | winget (official build) |
+| Python 3.12, uv, Node.js LTS (npm, npx), FFmpeg, Git | open source | winget |
+| MCP for Blender (add-on + server) | MIT | `uvx mcp-for-blender install-addon` |
+| MPFB | GPL | Blender extensions site |
+| MakeHuman system assets (skins, eyes, hair, clothes) | CC0 | makehumancommunity.org |
+| Skies (HDRI) and textures | CC0 | Poly Haven API, ambientCG API |
+| explainer-shorts plugin | MIT | this repository |
+| blender-shorts-agent plugin (voice, captions, sound mix) | MIT | goinsidemachines/blender-shorts-agent |
+
+**Claude Code is not included** (its licence doesn't allow redistribution). Setup checks for it and offers to run Anthropic's official installer. You need a Claude account to use it.
+
+## The plugin
+
+| Part | What it does |
+|---|---|
+| `/make-explainer-short <idea>` | Runs the whole pipeline with two stops for your approval |
+| `style-guide` skill | The rules every short follows. Say "learn my style from these videos" to make your own `.explainer-shorts/style.md` |
+| `explainer-script` skill | Hook options, a fact-checked script with sources, and a shot list |
+| `shot-library` skill | Tested Blender helpers: vertical setup, push-in, orbit, macro close-up, impact shake, hard cuts, x-ray fade, studio lights, HDRI sky |
+| `style-check` skill | Checks the final MP4: 1080x1920, frame rate, length, loudness (-14 LUFS), pacing, hook in the first second, caption length, speech pace |
+
+Run the style checker on any video:
+
+```
+python plugin/skills/style-check/scripts/style_check.py final.mp4 --srt captions.srt
+```
 
 ## Files
 
 ```
-install.cmd          double-click to start
-setup.ps1            the installer
-doctor.ps1           PASS/FAIL check of every part, with fixes
-manifest.json        every component: source, licence, profiles
-lib/hardware.ps1     graphics card and memory detection
-lib/assets.ps1       CC0 asset downloads + CREDITS.md
-lib/blender.ps1      finds blender.exe
-blender/configure.py enables the MCP add-on, sets the render device, adds the asset library
-blender/mpfb_pack.py loads the MakeHuman pack into MPFB
-blender/test_render.py 3-frame test render
+install.cmd                 double-click to start
+setup.ps1                   the installer
+doctor.ps1                  PASS/FAIL check of every part
+manifest.json               every component: source, licence, profiles, plugins
+lib/                        hardware detection, asset downloads, Blender finder
+blender/                    scripts run inside Blender by setup and doctor
+plugin/                     the Claude Code plugin (skills, command, icon)
+.claude-plugin/             marketplace file, so Claude Code can install the plugin from this repo
+tests/                      style checker and Blender script tests
+.github/workflows/test.yml  runs every test, plus a full install on a clean Windows machine
 ```
 
 Setup writes a log and your profile to `%LOCALAPPDATA%\ExplainerShortsKit\`, and asset credits to `<assets folder>\CREDITS.md`.
 
-## Coming next
+## Testing
 
-- The Claude Code plugin: a style guide, script, shot library and style checker, built on blender-shorts-agent (MIT).
-- Optional local voice (Kokoro) and CC0 sound effects (Freesound, needs your own key).
+Every push runs:
+
+- style checker tests with real test videos (FFmpeg),
+- the Blender scripts on Blender 5.3 (camera moves, render device setup, MPFB pack install, test render),
+- plugin and marketplace validation,
+- PowerShell parsing on Windows PowerShell 5.1 and 7, plus PSScriptAnalyzer,
+- a full install on a clean Windows Server 2025 machine, followed by the doctor check.
+
+Real hardware differs, so if something fails on your computer, please open an issue with the doctor output and `%LOCALAPPDATA%\ExplainerShortsKit\setup-log.txt`.
+
+## Responsible use
+
+- Every fact in a script needs a source; the script skill lists them so you can put them in the video description.
+- Make your own style. Don't copy another creator's characters, branding or scripts.
+- Asset credits go in your video description: copy them from `CREDITS.md`.
 
 ## Credits
 
-Assets: Poly Haven, ambientCG and the MakeHuman community (all CC0). Blender MCP by Siddharth Ahuja (MIT). MPFB by the MakeHuman team (GPL).
+Skies and textures: [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com) (CC0). Humans: the [MakeHuman community](https://static.makehumancommunity.org) and [MPFB](https://github.com/makehumancommunity/mpfb2) (GPL). Blender control: [Blender MCP](https://github.com/ahujasid/blender-mcp) (MIT). Voice and audio pipeline: [blender-shorts-agent](https://github.com/goinsidemachines/blender-shorts-agent) (MIT). And [Blender](https://www.blender.org) itself.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

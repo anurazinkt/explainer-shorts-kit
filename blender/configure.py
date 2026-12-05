@@ -10,11 +10,11 @@ import sys
 import bpy
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-profile = json.load(open(args[0], encoding="utf-8")) if args else {}
+profile = json.load(open(args[0], encoding="utf-8-sig")) if args else {}
 report = {"mcp_addon": False, "cycles_device": "CPU", "gpu_devices": [], "asset_library": False}
 
 # 1. MCP add-on (copied into the add-ons folder by `uvx mcp-for-blender install-addon`)
-for module in ("blender_mcp", "mcp_for_blender", "addon"):
+for module in ("blender_mcp", "mcp_for_blender"):
     try:
         bpy.ops.preferences.addon_enable(module=module)
         report["mcp_addon"] = module
