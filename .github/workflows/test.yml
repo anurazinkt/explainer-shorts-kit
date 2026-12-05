@@ -45,9 +45,14 @@ jobs:
           python-version: "3.13"
       - name: Install Blender as a Python module, MPFB and the MCP add-on
         run: |
-          pip install bpy==5.3.0 mcp-for-blender
+          pip install bpy==5.3.0
           git clone --depth 1 https://github.com/makehumancommunity/mpfb2 "$RUNNER_TEMP/mpfb2"
-          echo "MCP_ADDON=$(python -c 'import blender_mcp, os; print(os.path.join(os.path.dirname(blender_mcp.__file__), "bundled", "addon.py"))')" >> "$GITHUB_ENV"
+          # Unpack the MCP server package instead of installing it: installed, its `blender_mcp`
+          # package would shadow the add-on of the same name inside Blender's Python. On a real
+          # computer the server runs in its own uvx environment, so this never happens there.
+          pip download --no-deps -q -d "$RUNNER_TEMP/mfb" mcp-for-blender
+          unzip -q -o "$RUNNER_TEMP"/mfb/*.whl -d "$RUNNER_TEMP/mfb/x"
+          echo "MCP_ADDON=$RUNNER_TEMP/mfb/x/blender_mcp/bundled/addon.py" >> "$GITHUB_ENV"
       - name: Run Blender script tests
         run: tests/blender/run_all.sh python "$RUNNER_TEMP/mpfb2/src/mpfb"
 
